@@ -1,0 +1,1626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>动画JSON更新工具 - 多文件夹批量处理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#E946EF',
+                        secondary: '#9B5CF6',
+                        vehicle: '#46E9EF',
+                        vehicleSecondary: '#5CF6F0',
+                        dark: '#1A1A1A',
+                        darker: '#121212',
+                        light: '#F8F0FF',
+                    },
+                    fontFamily: {
+                        inter: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .border-gradient {
+                border: 2px solid transparent;
+                background-clip: padding-box, border-box;
+                background-origin: padding-box, border-box;
+                background-image: linear-gradient(to bottom, #1A1A1A, #1A1A1A), 
+                                  linear-gradient(135deg, #E946EF, #9B5CF6);
+            }
+            .border-gradient-vehicle {
+                border: 2px solid transparent;
+                background-clip: padding-box, border-box;
+                background-origin: padding-box, border-box;
+                background-image: linear-gradient(to bottom, #1A1A1A, #1A1A1A), 
+                                  linear-gradient(135deg, #46E9EF, #5CF6F0);
+            }
+            .text-gradient {
+                background-clip: text;
+                -webkit-background-clip: text;
+                color: transparent;
+                background-image: linear-gradient(90deg, #E946EF, #9B5CF6);
+            }
+            .text-gradient-vehicle {
+                background-clip: text;
+                -webkit-background-clip: text;
+                color: transparent;
+                background-image: linear-gradient(90deg, #46E9EF, #5CF6F0);
+            }
+            .task-item {
+                transition: all 0.3s ease;
+            }
+            .task-item:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(233, 70, 239, 0.15);
+            }
+            .task-item-vehicle:hover {
+                box-shadow: 0 4px 12px rgba(70, 233, 239, 0.15);
+            }
+            .toggle-btn {
+                transition: all 0.3s ease;
+            }
+            .batch-download-btn {
+                transition: all 0.3s ease;
+                transform: translateY(0);
+            }
+            .batch-download-btn:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(233, 70, 239, 0.2);
+            }
+            .batch-download-btn-vehicle:hover {
+                box-shadow: 0 4px 12px rgba(70, 233, 239, 0.2);
+            }
+            .clear-all-btn {
+                transition: all 0.3s ease;
+            }
+            .clear-all-btn:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 12px rgba(233, 70, 239, 0.2);
+            }
+            .clear-all-all-btn-vehicle:hover {
+                box-shadow: 0 4px 12px rgba(70, 233, 239, 0.2);
+            }
+            .task-clear-btn {
+                transition: all 0.2s ease;
+            }
+            .task-clear-btn:hover {
+                transform: scale(1.05);
+            }
+            .alert-notice {
+                animation: fadeIn 0.3s ease-in-out;
+            }
+            @keyframes fadeIn {
+                from { opacity: 0; transform: translateY(-10px); }
+                to { opacity: 1; transform: translateY(0); }
+            }
+            .file-drop-hint {
+                animation: pulse 2s infinite;
+            }
+            @keyframes pulse {
+                0% { opacity: 0.7; }
+                50% { opacity: 1; }
+                100% { opacity: 0.7; }
+            }
+            .file-info-item {
+                transition: all 0.2s ease;
+            }
+            .file-info-item:hover {
+                background-color: rgba(255, 255, 255, 0.05);
+            }
+            .file-type-badge {
+                @apply text-xs px-1.5 py-0.5 rounded;
+            }
+        }
+    </style>
+</head>
+<body class="bg-dark text-gray-100 font-inter min-h-screen flex flex-col">
+    <!-- 本地运行提示 -->
+    <div id="localNotice" class="bg-yellow-500/20 border border-yellow-500/30 text-yellow-400 py-2 px-4 text-sm hidden alert-notice">
+        <div class="container mx-auto flex items-center">
+            <i class="fa fa-info-circle mr-2"></i>
+            <span>注意：本地运行模式下文件夹功能受限，推荐直接拖放文件组合（1个视频 + 2个PNG图片）进行处理。</span>
+        </div>
+    </div>
+
+    <!-- 导航栏 -->
+    <header class="bg-darker border-b border-gray-800 sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <i class="fa fa-gift text-primary text-2xl" id="headerIcon"></i>
+                <span class="text-xl font-bold"><span id="headerTitle">礼物</span><span class="text-gradient">JSON</span>工具
+                </span>
+            </div>
+            
+            <nav class="hidden md:flex items-center space-x-6">
+                <a href="#features" class="text-gray-300 hover:text-primary transition-colors" id="featuresLink">功能</a>
+                <a href="#tool" class="text-gray-300 hover:text-primary transition-colors" id="toolLink">工具</a>
+                <a href="#guide" class="text-gray-300 hover:text-primary transition-colors" id="guideLink">使用指南</a>
+                <a href="#faq" class="text-gray-300 hover:text-primary transition-colors" id="faqLink">常见问题</a>
+            </nav>
+            
+            <button class="md:hidden text-gray-300 hover:text-primary">
+                <i class="fa fa-bars text-xl"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- 英雄区域 -->
+    <section class="py-12 md:py-20 bg-gradient-to-b from-darker to-dark">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-[clamp(2rem,5vw,3.5rem)] font-bold mb-4 leading-tight">
+                <span id="heroTitle">礼物</span><span class="text-gradient" id="heroGradient">JSON</span>工具
+            </h1>
+            <p class="text-gray-300 text-lg md:text-xl max-w-2xl mx-auto mb-8">
+                支持多文件夹同时处理，自动识别视频、icon和image资源，生成适用于Android和iOS平台的动画JSON配置文件并打包
+            </p>
+            <a href="#tool" class="inline-block px-8 py-3 bg-gradient-to-r from-primary to-secondary hover:opacity-90 text-white rounded-lg transition-all duration-300 inline-flex items-center" id="heroButton">
+                开始使用 <i class="fa fa-arrow-right ml-2"></i>
+            </a>
+        </div>
+    </section>
+
+    <!-- 功能介绍 -->
+    <section id="features" class="py-16 bg-dark">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">强大功能，简单操作</h2>
+            
+            <div class="grid md:grid-cols-3 gap-8">
+                <div class="bg-darker p-6 rounded-xl-xl shadow-lg border border-gray-800 hover:border-primary/50 transition-all" id="feature1">
+                    <div class="text-primary text-3xl mb-4">
+                        <i class="fa fa-folder-open"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">多文件夹批量处理</h3>
+                    <p class="text-gray-400">支持同时拖放多个文件夹，自动识别每个文件夹中的视频、icon和image文件</p>
+                </div>
+                
+                <div class="bg-darker p-6 rounded-xl shadow-lg border border-gray-800 hover:border-primary/50 transition-all" id="feature2">
+                    <div class="text-primary text-3xl mb-4">
+                        <i class="fa fa-code"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">自动生成配置</h3>
+                    <p class="text-gray-400">智能识别视频时长，自动生成成符合平台规范的JSON配置文件，无需手动编辑</p>
+                </div>
+                
+                <div class="bg-darker p-6 rounded-xl shadow-lg border border-gray-800 hover:border-primary/50 transition-all" id="feature3">
+                    <div class="text-primary text-3xl mb-4">
+                        <i class="fa fa-download"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold mb-3">批量下载功能</h3>
+                    <p class="text-gray-400">支持持单个任务下载和一键下载所有已完成任务，提高工作效率</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 工具主体 -->
+    <section id="tool" class="py-16 bg-darker">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">使用工具</h2>
+            
+            <div class="max-w-2xl mx-auto bg-dark rounded-xl shadow-xl overflow-hidden overflow-hidden border border-gray-800">
+                <!-- 顶部装饰条 -->
+                <div class="h-1 bg-gradient-to-r from-primary to-secondary transition-all duration-500" id="toolDecorBar"></div>
+                
+                <div class="p-6 md:p-8">
+                    <!-- 切换按钮 -->
+                    <div class="flex justify-center mb-8">
+                        <div class="inline-flex p-1 bg-darker rounded-full-full border border-gray-700">
+                            <button id="giftToggle" class="toggle-btn px-6 py-2 rounded-full bg-gradient-to-r from-primary to-secondary text-white font-medium">
+                                礼物打包
+                            </button>
+                            <button id="vehicleToggle" class="toggle-btn px-6 py-2 rounded-full text-gray-300 font-medium">
+                                座驾打包
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <h3 class="text-xl font-semibold text-center mb-6" id="toolTitle">礼物打包</h3>
+                    
+                    <div class="text-sm text-gray-400 mb-6 px-2 italic">
+                        * 支持同时拖放多个文件夹（每个文件夹内含1个视频文件、1个icon图片(PNG)、1个image图片(PNG)）<br>
+                        * 或直接拖放多个文件组合<br>
+                        * 时长处理规则：大于整数0.1秒时自动加1秒（例如8.10秒计为9秒）
+                    </div>
+                    
+                    <!-- 本地运行特殊提示 -->
+                    <div id="localModeHint" class="hidden mb-6 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-400 text-sm">
+                        <i class="fa fa-lightbulb-o mr-2"></i>
+                        <span>本地运行推荐：请直接拖放1个视频文件 + 2个PNG图片（其中一个含"icon"字样）</span>
+                    </div>
+                    
+                    <!-- 拖放区域 -->
+                    <div id="dropArea" class="border-gradient rounded-xl-xl p-8 transition-all duration-300 flex flex-col items-center justify-center cursor-pointer bg-dark/50">
+                        <div class="text-primary text-5xl mb-4" id="dropIcon">
+                            <i class="fa fa-gift"></i>
+                        </div>
+                        <h4 class="text-xl font-semibold mb-2 text-center text-white" id="dropTitle">拖放放一个或多个文件夹到此处</h4>
+                        <p class="text-gray-400 text-center max-w-md" id="dropDescription">
+                            每个文件夹应包含包含视频文件和PNG图片，文件将在本地处理，不会上传到服务器
+                        </p>
+                        
+                        <!-- 拖放时显示的动画图标 -->
+                        <div id="dropAnimation" class="hidden mt-4 text-primary text-6xl">
+                            <i class="fa fa-arrow-down animate-bounce"></i>
+                        </div>
+                        
+                        <!-- 已选择文件/文件夹时显示 -->
+                        <div id="itemsInfo" class="hidden mt-6 w-full bg-darker/80 rounded-lg border border-gray-700">
+                            <h5 class="text-sm font-medium text-gray-300 mb-3">已选择项目：</h5>
+                            <div id="selectedItemsList" class="space-y-2 max-h-40 overflow-y-auto pr-2">
+                                <!-- 选中的项目会动态添加到这里 -->
+                            </div>
+                            <button id="clearSelected" class="mt-3 text-sm text-primary hover:text-primary/80 transition-colors">
+                                <i class="fa fa-trash mr-1"></i> 清除选择
+                            </button>
+                        </div>
+                        
+                        <!-- 隐藏的文件输入，支持文件和文件夹 -->
+                        <input type="file" id="fileInput" accept="video/*,image/png" multiple class="hidden">
+                        <input type="file" id="folderInput" webkitdirectory directory multiple class="hidden">
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 多任务进度区域 -->
+            <div class="max-w-2xl mx-auto mt-8">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold">处理任务</h3>
+                    <div class="flex space-x-2">
+                        <!-- 一键删除所有按钮 -->
+                        <button id="deleteAllBtn" class="clear-all-btn px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm opacity-50 cursor-not-allowed" disabled>
+                            <i class="fa fa-trash mr-1"></i> 一键删除所有
+                        </button>
+                        <!-- 一键键下载所有按钮 -->
+                        <button id="downloadAllBtn" class="batch-download-btn px-4 py-2 bg-gradient-to-r from-primary to-secondary text-white rounded-lg text-sm opacity-50 cursor-not-allowed" disabled>
+                            <i class="fa fa-download mr-1"></i> 一键下载所有
+                        </button>
+                    </div>
+                </div>
+                <div id="tasksContainer" class="space-y-4 max-h-[500px] overflow-y-auto pr-2">
+                    <!-- 任务进度度条会动态添加到这里 -->
+                    <div class="text-gray-500 text-center py-8" id="noTasksMessage">
+                        <i class="fa fa-inbox text-4xl mb-2 opacity-30"></i>
+                        <p>处理的任务将显示在这里</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 使用指南 -->
+    <section id="guide" class="py-16 bg-dark">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">使用指南</h2>
+            
+            <div class="max-w-3xl mx-auto">
+                <div class="grid md:grid-cols-5 gap-6">
+                    <div class="text-center" id="guideStep1">
+                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xl mx-auto mb-4">1</div>
+                        <h3 class="text-lg font-semibold mb-2">拖放文件</h3>
+                        <p class="text-gray-400">推荐：拖放1个视频 + 2个PNG图片（其中一个含"icon"字样）</p>
+                    </div>
+                    
+                    <div class="text-center" id="guideStep2">
+                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xl mx-auto mb-4">2</div>
+                        <h3 class="text-lg font-semibold mb-2">自动识别</h3>
+                        <p class="text-gray-400">系统自动识别文件类型，准备批量处理</p>
+                    </div>
+                    
+                    <div class="text-center" id="guideStep3">
+                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xl mx-auto mb-4">3</div>
+                        <h3 class="text-lg font-semibold mb-2">并行处理</h3>
+                        <p class="text-gray-400">所有文件同时处理，每个任务显示独立进度条</p>
+                    </div>
+                    
+                    <div class="text-center" id="guideStep4">
+                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xl mx-auto mb-4">4</div>
+                        <h3 class="text-lg font-semibold mb-2">单独下载</h3>
+                        <p class="text-gray-400" id="guideStep4Text">单个任务完成后可点击下载按钮获取文件</p>
+                    </div>
+                    
+                    <div class="text-center" id="guideStep5">
+                        <div class="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-xl mx-auto mb-4">5</div>
+                        <h3 class="text-lg font-semibold mb-2">批量下载</h3>
+                        <p class="text-gray-400">所有任务完成后，可一键下载全部文件</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 常见问题 -->
+    <section id="faq" class="py-16 bg-darker">
+        <div class="container mx-auto px-4">
+            <h2 class="text-3xl font-bold text-center mb-12">常见问题</h2>
+            
+            <div class="max-w-3xl mx-auto space-y-4">
+                <div class="bg-dark p-6 rounded-xl border border-gray-800">
+                    <h3 class="text-lg font-semibold mb-2 flex items-center">
+                        <i class="fa fa-question-circle text-primary mr-2" id="faqIcon1"></i>
+                        本地运行时无法读取文件夹怎么办？
+                    </h3>
+                    <p class="text-gray-400">这是浏览器的安全限制导致的。推荐解决方案：直接拖放文件组合（1个视频文件 + 2个PNG图片，其中一个文件名包含"icon"字样）。您也可以使用Firefox浏览器或部署到本地Web服务器（如Python的http.server）。</p>
+                </div>
+                
+                <div class="bg-dark p-6 rounded-xl border border-gray-800">
+                    <h3 class="text-lg font-semibold mb-2 flex items-center">
+                        <i class="fa fa-question-circle text-primary mr-2" id="faqIcon2"></i>
+                        本地运行提示"没找到视频文件"怎么办？
+                    </h3>
+                    <p class="text-gray-400">1. 确保您拖放的文件包含至少一个视频文件<br>
+                    2. 支持的视频格式：MP4、WebM、MOV、AVI、FLV、WMV、MKV、M4V等<br>
+                    3. 检查文件是否损坏或被占用<br>
+                    4. 尝试将文件重命名为简单名称（不含特殊字符）<br>
+                    5. 尝试将文件从压缩包中解压到普通文件夹再拖放</p>
+                </div>
+                
+                <div class="bg-dark p-6 rounded-xl border border-gray-800">
+                    <h3 class="text-lg font-semibold mb-2 flex items-center">
+                        <i class="fa fa-question-circle text-primary mr-2" id="faqIcon3"></i>
+                        可以同时拖放多少个文件？
+                    </h3>
+                    <p class="text-gray-400">建议一次拖放3-10个文件（每组包含1个视频+2个PNG），系统会自动分组处理。根据您的设备性能适量拖放，以获得最佳体验。</p>
+                </div>
+                
+                <div class="bg-dark p-6 rounded-xl border border-gray-800">
+                    <h3 class="text-lg font-semibold mb-2 flex items-center">
+                        <i class="fa fa-question-circle text-primary mr-2" id="faqIcon4"></i>
+                        生成的文件名有什么规则？
+                    </h3>
+                    <p class="text-gray-400" id="faqFileNameText">拖放文件组合时：礼物打包生成"视频名_Music.zip"，座驾打包生成"视频名.zip"。<br>
+                    拖放文件夹时：使用文件夹名称作为基础，礼物打包生成"文件夹名_Music.zip"，座驾打包生成"文件夹名.zip"。</p>
+                </div>
+                
+                <div class="bg-dark p-6 rounded-xl border border-gray-800">
+                    <h3 class="text-lg font-semibold mb-2 flex items-center">
+                        <i class="fa fa-question-circle text-primary mr-2" id="faqIcon5"></i>
+                        一键下载所有功能有什么限制？
+                    </h3>
+                    <p class="text-gray-400">一键下载所有功能仅会下载已完成处理的任务。如果有任务正在处理或处理失败，将不会包含在批量下载中。</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 页脚 -->
+    <footer class="bg-darker border-t border-gray-800 py-8">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center">
+                <div class="flex items-center space-x-2 mb-4 md:mb-0">
+                    <i class="fa fa-gift text-primary text-xl" id="footerIcon"></i>
+                    <span class="font-bold"><span id="footerTitle">礼物</span>JSON工具</span>
+                </div>
+                
+                <div class="text-gray-500 text-sm text-center md:text-right">
+                    <p>© 2023 动画JSON更新工具 - 所有权利保留</p>
+                    <p class="mt-1">本地处理 · 保护隐私</p>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // 初始化变量
+        const dropArea = document.getElementById('dropArea');
+        const fileInput = document.getElementById('fileInput');
+        const folderInput = document.getElementById('folderInput');
+        const itemsInfo = document.getElementById('itemsInfo');
+        const selectedItemsList = document.getElementById('selectedItemsList');
+        const clearSelectedBtn = document.getElementById('clearSelected');
+        const dropAnimation = document.getElementById('dropAnimation');
+        const tasksContainer = document.getElementById('tasksContainer');
+        const noTasksMessage = document.getElementById('noTasksMessage');
+        const giftToggle = document.getElementById('giftToggle');
+        const vehicleToggle = document.getElementById('vehicleToggle');
+        const downloadAllBtn = document.getElementById('downloadAllBtn'); // 一键下载所有按钮
+        const deleteAllBtn = document.getElementById('deleteAllBtn'); // 一键删除所有按钮
+        const localNotice = document.getElementById('localNotice');
+        const localModeHint = document.getElementById('localModeHint');
+        const dropTitle = document.getElementById('dropTitle');
+        const dropDescription = document.getElementById('dropDescription');
+        
+        // 状态变量 - 当前是否为座驾模式
+        let isVehicleMode = false;
+        // 状态变量 - 是否为本地运行模式
+        let isLocalMode = false;
+        
+        // 当前选择的项目（文件夹或文件）
+        let selectedItems = [];
+        
+        // 任务列表
+        let tasks = [];
+        let taskIdCounter = 0;
+        
+        // 支持的视频文件扩展名（扩展版，增加更多常见格式）
+        const SUPPORTED_VIDEO_EXTENSIONS = [
+            '.mp4', '.webm', '.mov', '.avi', '.flv', '.wmv', 
+            '.mkv', '.m4v', '.mpeg', '.mpg', '.3gp', '.mts', 
+            '.m2ts', '.ts', '.vob', '.ogv', '.rm', '.rmvb', '.asf'
+        ];
+        
+        // 初始化JSON模板
+        const androidTemplate = {
+            "duration": 6,
+            "animation_list": [
+                {
+                    "name": "",
+                    "scaleType": 1,
+                    "type": 2,
+                    "repeat": 0,
+                    "size": {
+                        "width": -1,
+                        "height": -1,
+                        "gravity": 80
+                    },
+                    "animations": [
+                        {
+                            "duration": 6,
+                            "start": {
+                                "x": 0,
+                                "y": 0,
+                                "scale": 1
+                            },
+                            "end": {
+                                "x": 0,
+                                "y": 0,
+                                "scale": 1
+                            }
+                        }
+                    ]
+                }
+            ]
+        };
+        
+        const iosTemplate = {
+            "duration": 6,
+            "animation_list": [
+                {
+                    "name": "",
+                    "scaleType": 1,
+                    "type": 2,
+                    "repeat": 0,
+                    "size": {
+                        "width": -1,
+                        "height": -1,
+                        "gravity": 80
+                    },
+                    "animations": [
+                        {
+                            "duration": 6,
+                            "start": {
+                                "x": 0,
+                                "y": 0,
+                                "scale": 1
+                            },
+                            "end": {
+                                "x": 0,
+                                "y": 0,
+                                "scale": 1
+                            }
+                        }
+                    ]
+                }
+            ]
+        };
+        
+        // DOM加载完成后初始化事件监听
+        document.addEventListener('DOMContentLoaded', function() {
+            // 检查是否是本地文件运行
+            isLocalMode = window.location.protocol === 'file:';
+            
+            if (isLocalMode) {
+                // 显示本地运行提示
+                localNotice.classList.remove('hidden');
+                localModeHint.classList.remove('hidden');
+                
+                // 修改拖放区域提示文本
+                dropTitle.textContent = '拖放文件组合到此处';
+                dropDescription.textContent = '推荐：1个视频文件 + 2个PNG图片（其中一个含"icon"字样），文件将在本地处理';
+                
+                // 10秒后自动隐藏顶部提示，但保留工具区内的提示
+                setTimeout(() => {
+                    localNotice.classList.add('hidden');
+                }, 10000);
+            }
+            
+            initEventListeners();
+        });
+        
+        // 初始化事件监听
+        function initEventListeners() {
+            // 切换按钮事件
+            giftToggle.addEventListener('click', () => {
+                toggleMode(false);
+            });
+            
+            vehicleToggle.addEventListener('click', () => {
+                toggleMode(true);
+            });
+            
+            // 拖放区域事件
+            dropArea.addEventListener('dragover', handleDragOver);
+            dropArea.addEventListener('dragleave', handleDragLeave);
+            dropArea.addEventListener('drop', handleDrop);
+            
+            // 点击拖放区域选择文件或文件夹
+            dropArea.addEventListener('click', handleDropAreaClick);
+            
+            // 文件夹选择变化
+            folderInput.addEventListener('change', handleFolderInputChange);
+            
+            // 文件选择变化
+            fileInput.addEventListener('change', handleFileInputChange);
+            
+            // 清除选择的项目
+            clearSelectedBtn.addEventListener('click', clearSelectedItems);
+            
+            // 一键下载所有按钮事件
+            downloadAllBtn.addEventListener('click', downloadAllCompletedTasks);
+            
+            // 一键删除所有按钮事件
+            deleteAllBtn.addEventListener('click', deleteAllTasks);
+
+            // 新增：支持本地模式下通过File System Access API选择文件夹
+            if (isLocalMode && 'showDirectoryPicker' in window) {
+                console.log('当前浏览器支持File System Access API，可在本地模式下选择文件夹');
+            }
+        }
+        
+        // 增强的视频文件检测函数
+        function isVideoFile(file) {
+            // 方法1: 使用type检测
+            if (file.type && file.type.startsWith('video/')) {
+                return true;
+            }
+            
+            // 方法2: 检测文件扩展名（不区分大小写）
+            const fileName = file.name.toLowerCase();
+            return SUPPORTED_VIDEO_EXTENSIONS.some(ext => fileName.endsWith(ext));
+        }
+        
+        // 获取文件扩展名（用于显示）
+        function getFileExtension(fileName) {
+            const lastDotIndex = fileName.lastIndexOf('.');
+            return lastDotIndex > 0 ? fileName.substring(lastDotIndex).toLowerCase() : '';
+        }
+        
+        // 拖放事件处理函数
+        function handleDragOver(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            // 明确设置允许的拖放效果
+            e.dataTransfer.dropEffect = 'copy';
+            dropArea.classList.add('bg-darker/30');
+            dropAnimation.classList.remove('hidden');
+        }
+        
+        function handleDragLeave(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.remove('bg-darker/30');
+            dropAnimation.classList.add('hidden');
+        }
+        
+        function handleDrop(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            dropArea.classList.remove('bg-darker/30');
+            dropAnimation.classList.add('hidden');
+            
+            try {
+                // 检查是否有文件夹
+                const items = e.dataTransfer.items;
+                let hasFolders = false;
+                
+                for (let i = 0; i < items.length; i++) {
+                    if (items[i].kind === 'file') {
+                        const entry = items[i].webkitGetAsEntry();
+                        if (entry && entry.isDirectory) {
+                            hasFolders = true;
+                            break;
+                        }
+                    }
+                }
+                
+                if (hasFolders) {
+                    // 处理文件夹
+                    handleDropFolders(items);
+                } else {
+                    // 处理文件
+                    handleDropFiles(e.dataTransfer.files);
+                }
+            } catch (error) {
+                console.error('拖放处理错误:', error);
+                alert(`处理拖放内容时出错: ${error.message}\n建议尝试直接拖放文件组合（1个视频 + 2个PNG图片）。`);
+            }
+        }
+        
+        // 处理拖放的文件夹
+        function handleDropFolders(items) {
+            const folderEntries = [];
+            
+            // 收集所有文件夹条目
+            for (let i = 0; i < items.length; i++) {
+                const entry = items[i].webkitGetAsEntry();
+                if (entry && entry.isDirectory) {
+                    folderEntries.push(entry);
+                }
+            }
+            
+            if (folderEntries.length === 0) {
+                alert('未检测到有效的文件夹');
+                return;
+            }
+            
+            // 处理每个文件夹
+            folderEntries.forEach((folderEntry, index) => {
+                // 创建文件夹项目
+                const folderItem = {
+                    id: `folder-${Date.now()}-${index}`,
+                    name: folderEntry.name,
+                    type: 'folder',
+                    status: 'processing'
+                };
+                
+                selectedItems.push(folderItem);
+                updateSelectedItemsUI();
+                
+                // 读取文件夹内容
+                readFolderContents(folderEntry)
+                    .then(files => {
+                        folderItem.files = files;
+                        folderItem.status = 'processing';
+                        updateSelectedItemsUI();
+                        
+                        // 处理文件夹内容
+                        processFolderFiles(folderItem.name, files, (folderData) => {
+                            const itemIndex = selectedItems.findIndex(i => i.id === folderItem.id);
+                            if (itemIndex !== -1) {
+                                if (folderData.isValid) {
+                                    selectedItems[itemIndex].status = 'valid';
+                                    // 创建任务 - 使用文件夹名称作为基础名
+                                    createNewTaskFromFolder(folderData, folderItem.name);
+                                } else {
+                                    selectedItems[itemIndex].status = 'invalid';
+                                    selectedItems[itemIndex].error = folderData.error || '缺少必要文件';
+                                }
+                                updateSelectedItemsUI();
+                            }
+                            
+                            // 3秒后自动从选中列表中移除
+                            setTimeout(() => {
+                                selectedItems = selectedItems.filter(i => i.id !== folderItem.id);
+                                updateSelectedItemsUI();
+                            }, 3000);
+                        });
+                    })
+                    .catch(error => {
+                        console.error('读取文件夹内容错误:', error);
+                        folderItem.status = 'invalid';
+                        folderItem.error = `无法读取文件夹内容: ${error.message}`;
+                        updateSelectedItemsUI();
+                    });
+            });
+        }
+        
+        // 递归读取文件夹内容
+        function readFolderContents(entry) {
+            return new Promise((resolve, reject) => {
+                const files = [];
+                
+                function readEntries(entries) {
+                    if (entries.length === 0) {
+                        resolve(files);
+                        return;
+                    }
+                    
+                    const entry = entries.shift();
+                    
+                    if (entry.isFile) {
+                        entry.file(file => {
+                            // 保存相对路径信息
+                            file.relativePath = entry.fullPath.substring(1); // 移除开头的斜杠
+                            files.push(file);
+                            readEntries(entries);
+                        }, error => {
+                            console.error('读取文件错误:', error);
+                            readEntries(entries); // 忽略错误，继续处理其他文件
+                        });
+                    } else if (entry.isDirectory) {
+                        // 如果是子文件夹，递归读取
+                        const reader = entry.createReader();
+                        reader.readEntries(subEntries => {
+                            // 将子文件夹的条目添加到当前条目列表中继续处理
+                            readEntries(entries.concat(subEntries));
+                        }, error => {
+                            console.error('读取子文件夹错误:', error);
+                            readEntries(entries); // 忽略错误，继续处理其他条目
+                        });
+                    } else {
+                        readEntries(entries);
+                    }
+                }
+                
+                const reader = entry.createReader();
+                reader.readEntries(entries => {
+                    readEntries(entries);
+                }, reject);
+            });
+        }
+        
+        function handleDropAreaClick() {
+            if (isLocalMode) {
+                // 本地模式下，优先使用File System Access API（如果支持）
+                if ('showDirectoryPicker' in window) {
+                    const useFolder = confirm('检测到您在本地运行，是否选择文件夹？\n（需要浏览器支持：Chrome/Edge 86+）');
+                    if (useFolder) {
+                        handleLocalFolderSelection();
+                        return;
+                    }
+                }
+                // 不支持则使用文件选择
+                fileInput.click();
+            } else {
+                // 非本地模式保持不变
+                const selection = confirm('请选择操作方式：\n确定 - 选择文件组合\n取消 - 选择文件夹');
+                if (selection) {
+                    fileInput.click();
+                } else {
+                    folderInput.click();
+                }
+            }
+        }
+        
+        // 本地模式下通过File System Access API选择文件夹
+        async function handleLocalFolderSelection() {
+            try {
+                const dirHandle = await window.showDirectoryPicker({
+                    mode: 'read',
+                    startIn: 'downloads'
+                });
+                
+                // 递归读取文件夹内容
+                const folderFiles = [];
+                for await (const entry of dirHandle.values()) {
+                    if (entry.kind === 'file') {
+                        const file = await entry.getFile();
+                        // 添加相对路径信息
+                        file.relativePath = entry.name;
+                        folderFiles.push(file);
+                    }
+                }
+                
+                if (folderFiles.length === 0) {
+                    alert('所选文件夹为空');
+                    return;
+                }
+                
+                // 将整个文件夹作为一个项目处理
+                const folderItem = {
+                    id: `folder-${Date.now()}`,
+                    name: dirHandle.name,
+                    type: 'folder',
+                    files: folderFiles,
+                    status: 'processing'
+                };
+                
+                selectedItems.push(folderItem);
+                updateSelectedItemsUI();
+                // 自动开始处理
+                processSelectedItems();
+                
+            } catch (err) {
+                console.error('本地文件夹选择错误:', err);
+                if (err.name !== 'AbortError') { // 用户取消选择不算错误
+                    alert(`文件夹选择失败: ${err.message}\n请尝试直接拖放文件组合`);
+                }
+            }
+        }
+        
+        // 处理选中的项目
+        function processSelectedItems() {
+            selectedItems.forEach(item => {
+                if (item.type === 'folder' && item.files) {
+                    processFolderFiles(item.name, item.files, (folderData) => {
+                        // 更新选中项目状态
+                        const itemIndex = selectedItems.findIndex(i => i.id === item.id);
+                        if (itemIndex !== -1) {
+                            if (folderData.isValid) {
+                                selectedItems[itemIndex].status = 'valid';
+                                
+                                // 创建任务 - 传递文件夹名称作为基础名
+                                createNewTaskFromFolder(folderData, item.name);
+                            } else {
+                                selectedItems[itemIndex].status = 'invalid';
+                                selectedItems[itemIndex].error = folderData.error || '缺少必要文件';
+                            }
+                            updateSelectedItemsUI();
+                        }
+                        
+                        // 3秒后自动从选中列表中移除
+                        setTimeout(() => {
+                            selectedItems = selectedItems.filter(i => i.id !== item.id);
+                            updateSelectedItemsUI();
+                        }, 3000);
+                    });
+                }
+            });
+        }
+        
+        // 创建来自文件夹的新任务
+        function createNewTaskFromFolder(folderData, folderName) {
+            const taskId = `task-${taskIdCounter++}`;
+            
+            // 创建任务对象
+            const task = {
+                id: taskId,
+                name: folderName || folderData.videoFile.name, // 使用文件夹名作为任务名
+                baseName: folderName || getBaseFileName(folderData.videoFile.name), // 使用文件夹名作为基础名
+                status: 'processing',
+                progress: 0,
+                files: folderData,
+                zipBlob: null
+            };
+            
+            tasks.push(task);
+            updateTasksUI();
+            updateBatchButtonsState();
+            
+            // 开始处理任务
+            processTask(taskId);
+        }
+        
+        // 处理文件组合的函数
+        function processFileGroups(fileGroups) {
+            fileGroups.forEach(group => {
+                if (group.isValid) {
+                    const taskId = `task-${taskIdCounter++}`;
+                    
+                    // 使用视频文件名作为基础名
+                    const baseName = getBaseFileName(group.videoFile.name);
+                    
+                    const task = {
+                        id: taskId,
+                        name: group.videoFile.name,
+                        baseName: baseName,
+                        status: 'processing',
+                        progress: 0,
+                        files: group,
+                        zipBlob: null
+                    };
+                    
+                    tasks.push(task);
+                    updateTasksUI();
+                    updateBatchButtonsState();
+                    
+                    // 开始处理任务
+                    processTask(taskId);
+                }
+            });
+        }
+        
+        // 处理任务的函数
+        function processTask(taskId) {
+            const taskIndex = tasks.findIndex(t => t.id === taskId);
+            if (taskIndex === -1) return;
+            
+            const task = tasks[taskIndex];
+            
+            // 更新进度
+            updateTaskProgress(taskId, 20);
+            
+            // 获取视频时长
+            const videoFile = task.files.videoFile;
+            const video = document.createElement('video');
+            video.preload = 'metadata';
+            
+            video.onloadedmetadata = function() {
+                window.URL.revokeObjectURL(video.src);
+                
+                // 计算时长（向上取整规则）
+                const duration = Math.ceil(video.duration);
+                
+                // 更新进度
+                updateTaskProgress(taskId, 40);
+                
+                // 生成JSON配置 - 传入视频扩展名用于name字段
+                const videoExt = getFileExtension(videoFile.name);
+                const androidJson = generateAndroidJson(task.baseName, duration, videoExt);
+                const iosJson = generateIOSJson(task.baseName, duration, videoExt);
+                
+                // 更新进度
+                updateTaskProgress(taskId, 60);
+                
+                // 创建ZIP文件
+                createZipFile(task, androidJson, iosJson)
+                    .then(zipBlob => {
+                        // 更新任务状态
+                        tasks[taskIndex].zipBlob = zipBlob;
+                        tasks[taskIndex].status = 'completed';
+                        tasks[taskIndex].progress = 100;
+                        
+                        updateTaskUI(taskId);
+                        updateBatchButtonsState();
+                    })
+                    .catch(error => {
+                        console.error('创建ZIP文件失败:', error);
+                        tasks[taskIndex].status = 'failed';
+                        tasks[taskIndex].error = error.message;
+                        updateTaskUI(taskId);
+                        updateBatchButtonsState();
+                    });
+            };
+            
+            video.onerror = function() {
+                window.URL.revokeObjectURL(video.src);
+                tasks[taskIndex].status = 'failed';
+                tasks[taskIndex].error = '无法解析视频文件，可能是格式不受支持或文件损坏';
+                updateTaskUI(taskId);
+                updateBatchButtonsState();
+            };
+            
+            const objectUrl = URL.createObjectURL(videoFile);
+            video.src = objectUrl;
+        }
+        
+        // 生成Android JSON配置 - 添加视频扩展名参数
+        function generateAndroidJson(baseName, duration, videoExt) {
+            const json = JSON.parse(JSON.stringify(androidTemplate));
+            json.duration = duration;
+            // 在name字段添加.mp4后缀
+            json.animation_list[0].name = `${baseName}${videoExt || '.mp4'}`;
+            json.animation_list[0].animations[0].duration = duration;
+            return json;
+        }
+        
+        // 生成iOS JSON配置 - 添加视频扩展名参数
+        function generateIOSJson(baseName, duration, videoExt) {
+            const json = JSON.parse(JSON.stringify(iosTemplate));
+            json.duration = duration;
+            // 在name字段添加.mp4后缀
+            json.animation_list[0].name = `${baseName}${videoExt || '.mp4'}`;
+            json.animation_list[0].animations[0].duration = duration;
+            return json;
+        }
+        
+        // 创建ZIP文件 - 先生成mp4_json.zip，再与icon、image一起打包
+        function createZipFile(task, androidJson, iosJson) {
+            return new Promise((resolve, reject) => {
+                // 1. 先生成 mp4_json.zip
+                const mp4JsonZip = new JSZip();
+                const baseFileName = task.baseName;
+                const videoExt = getFileExtension(task.files.videoFile.name);
+
+                mp4JsonZip.file(`${baseFileName}${videoExt}`, task.files.videoFile);
+                mp4JsonZip.file(`animation_android.json`, JSON.stringify(androidJson, null, 2));
+                mp4JsonZip.file(`animation_ios.json`, JSON.stringify(iosJson, null, 2));
+
+                mp4JsonZip.generateAsync({ type: 'blob' })
+                    .then(mp4JsonZipBlob => {
+                        // 2. 再生成最终zip
+                        const finalZip = new JSZip();
+                        // 添加 mp4_json.zip
+                        finalZip.file('mp4_json.zip', mp4JsonZipBlob);
+                        // 添加icon和image
+                        finalZip.file(task.files.iconFile.name, task.files.iconFile);
+                        finalZip.file(task.files.imageFile.name, task.files.imageFile);
+
+                        // 输出最终zip
+                        finalZip.generateAsync({ type: 'blob' })
+                            .then(content => resolve(content))
+                            .catch(error => reject(error));
+                    })
+                    .catch(error => reject(error));
+            });
+        }
+        
+        // 获取文件基础名称（不含扩展名）
+        function getBaseFileName(fileName) {
+            const lastDotIndex = fileName.lastIndexOf('.');
+            return lastDotIndex > 0 ? fileName.substring(0, lastDotIndex) : fileName;
+        }
+        
+        // 处理文件夹输入变化
+        function handleFolderInputChange(e) {
+            // 本地模式下，文件夹选择后提示用户并切换到文件选择
+            if (isLocalMode) {
+                alert('本地运行模式下文件夹功能受限，已自动切换为文件选择模式。请选择1个视频 + 2个PNG图片。');
+                fileInput.click();
+                return;
+            }
+            
+            try {
+                handleSelectedFolders(e.target.files);
+            } catch (error) {
+                console.error('处理文件夹错误:', error);
+                alert(`处理文件夹时出错: ${error.message}`);
+            }
+        }
+        
+        // 处理选中的文件夹
+        function handleSelectedFolders(files) {
+            // 按文件夹分组
+            const folders = {};
+            
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                const pathParts = file.webkitRelativePath.split('/');
+                const folderName = pathParts[0];
+                
+                if (!folders[folderName]) {
+                    folders[folderName] = [];
+                }
+                
+                folders[folderName].push(file);
+            }
+            
+            // 将每个文件夹添加到选中项目
+            for (const folderName in folders) {
+                const folderItem = {
+                    id: `folder-${Date.now()}-${folderName}`,
+                    name: folderName,
+                    type: 'folder',
+                    files: folders[folderName],
+                    status: 'processing'
+                };
+                
+                selectedItems.push(folderItem);
+            }
+            
+            updateSelectedItemsUI();
+            processSelectedItems();
+        }
+        
+        // 处理文件输入变化
+        function handleFileInputChange(e) {
+            handleDropFiles(e.target.files);
+        }
+        
+        // 处理拖放的文件
+        function handleDropFiles(files) {
+            if (files.length === 0) return;
+            
+            // 分组文件（每组1个视频 + 1个icon + 1个image）
+            const fileGroups = groupFilesIntoSets(Array.from(files));
+            
+            // 将文件组添加到选中项目
+            fileGroups.forEach((group, index) => {
+                const groupItem = {
+                    id: `file-group-${Date.now()}-${index}`,
+                    name: group.videoFile ? group.videoFile.name : `文件组 ${index + 1}`,
+                    type: 'file-group',
+                    files: group,
+                    status: group.isValid ? 'valid' : 'invalid',
+                    error: group.error
+                };
+                
+                selectedItems.push(groupItem);
+            });
+            
+            updateSelectedItemsUI();
+            
+            // 处理有效的文件组
+            processFileGroups(fileGroups.filter(group => group.isValid));
+        }
+        
+        // 将文件分组为（视频 + icon + image）的组合
+        function groupFilesIntoSets(files) {
+            // 分离视频和图片
+            const videos = files.filter(file => isVideoFile(file));
+            const images = files.filter(file => file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'));
+            
+            // 找出icon图片（名称包含icon）
+            const iconCandidates = images.filter(img => 
+                img.name.toLowerCase().includes('icon')
+            );
+            
+            // 其他图片作为image候选
+            const imageCandidates = images.filter(img => 
+                !img.name.toLowerCase().includes('icon')
+            );
+            
+            const groups = [];
+            const maxGroups = Math.max(videos.length, iconCandidates.length, imageCandidates.length);
+            
+            // 创建尽可能多的有效组合
+            for (let i = 0; i < maxGroups; i++) {
+                const video = videos[i];
+                const icon = iconCandidates[i] || (i < imageCandidates.length && imageCandidates[i].name.toLowerCase().includes('icon') ? imageCandidates[i] : null);
+                let image = imageCandidates[i];
+                
+                // 如果没有找到专用image，尝试从剩余图片中找一个
+                if (!image && images.length > 0) {
+                    // 找一个不是icon的图片
+                    image = images.find(img => 
+                        !img.name.toLowerCase().includes('icon') && 
+                        !iconCandidates.includes(img)
+                    );
+                }
+                
+                // 验证组合是否有效
+                if (video && icon && image) {
+                    groups.push({
+                        isValid: true,
+                        videoFile: video,
+                        iconFile: icon,
+                        imageFile: image
+                    });
+                } else {
+                    // 记录错误信息
+                    let error = '';
+                    if (!video) error += '缺少视频文件; ';
+                    if (!icon) error += '缺少含"icon"的PNG图片; ';
+                    if (!image) error += '缺少普通PNG图片; ';
+                    
+                    groups.push({
+                        isValid: false,
+                        error: error.trim()
+                    });
+                }
+            }
+            
+            return groups;
+        }
+        
+        // 处理文件夹中的文件
+        function processFolderFiles(folderName, files, callback) {
+            // 分离视频和图片
+            const videoFiles = files.filter(file => isVideoFile(file));
+            const imageFiles = files.filter(file => file.type === 'image/png' || file.name.toLowerCase().endsWith('.png'));
+            
+            // 验证文件数量
+            if (videoFiles.length !== 1) {
+                callback({
+                    isValid: false,
+                    error: `文件夹"${folderName}"中应包含且仅包含1个视频文件，实际找到${videoFiles.length}个`
+                });
+                return;
+            }
+            
+            if (imageFiles.length < 2) {
+                callback({
+                    isValid: false,
+                    error: `文件夹"${folderName}"中至少应包含2个PNG图片文件，实际找到${imageFiles.length}个`
+                });
+                return;
+            }
+            
+            // 识别icon和image图片
+            let iconFile = imageFiles.find(img => img.name.toLowerCase().includes('icon'));
+            let imageFile = imageFiles.find(img => !img.name.toLowerCase().includes('icon'));
+            
+            // 如果没有明确的icon，使用第一张图片作为icon
+            if (!iconFile) {
+                iconFile = imageFiles[0];
+                imageFile = imageFiles[1];
+            }
+            
+            // 如果所有图片都包含icon，则使用前两张
+            if (!imageFile) {
+                iconFile = imageFiles[0];
+                imageFile = imageFiles[1];
+            }
+            
+            callback({
+                isValid: true,
+                videoFile: videoFiles[0],
+                iconFile: iconFile,
+                imageFile: imageFile
+            });
+        }
+        
+        // 更新选中项目的UI
+        function updateSelectedItemsUI() {
+            if (selectedItems.length === 0) {
+                itemsInfo.classList.add('hidden');
+                return;
+            }
+            
+            itemsInfo.classList.remove('hidden');
+            selectedItemsList.innerHTML = '';
+            
+            selectedItems.forEach(item => {
+                const itemElement = document.createElement('div');
+                itemElement.className = 'file-info-item p-2 rounded flex justify-between items-center';
+                
+                let statusIcon = '';
+                let statusText = '';
+                
+                if (item.status === 'processing') {
+                    statusIcon = '<i class="fa fa-spinner fa-spin text-gray-400"></i>';
+                    statusText = '处理中';
+                } else if (item.status === 'valid') {
+                    statusIcon = '<i class="fa fa-check text-green-500"></i>';
+                    statusText = '有效';
+                } else if (item.status === 'invalid') {
+                    statusIcon = '<i class="fa fa-times text-red-500"></i>';
+                    statusText = `无效: ${item.error || '未知错误'}`;
+                }
+                
+                itemElement.innerHTML = `
+                    <div class="flex items-center">
+                        <i class="fa ${item.type === 'folder' ? 'fa-folder text-primary' : 'fa-files-o text-secondary'} mr-2"></i>
+                        <span class="truncate max-w-[250px]">${item.name}</span>
+                    </div>
+                    <div class="flex items-center text-sm">
+                        ${statusIcon}
+                        <span class="ml-1 ${item.status === 'invalid' ? 'text-red-400' : 'text-gray-400'}">${statusText}</span>
+                    </div>
+                `;
+                
+                selectedItemsList.appendChild(itemElement);
+            });
+        }
+        
+        // 清除选中的项目
+        function clearSelectedItems() {
+            selectedItems = [];
+            updateSelectedItemsUI();
+        }
+        
+        // 更新任务进度
+        function updateTaskProgress(taskId, progress) {
+            const taskIndex = tasks.findIndex(t => t.id === taskId);
+            if (taskIndex !== -1) {
+                tasks[taskIndex].progress = progress;
+                updateTaskUI(taskId);
+            }
+        }
+        
+        // 更新单个任务UI
+        function updateTaskUI(taskId) {
+            const taskElement = document.getElementById(taskId);
+            if (!taskElement) return;
+            
+            const task = tasks.find(t => t.id === taskId);
+            if (!task) return;
+            
+            // 更新进度条
+            const progressBar = taskElement.querySelector('.progress-bar');
+            if (progressBar) {
+                progressBar.style.width = `${task.progress}%`;
+                progressBar.setAttribute('aria-valuenow', task.progress);
+            }
+            
+            // 更新状态文本和操作按钮
+            const statusText = taskElement.querySelector('.task-status');
+            const actionsContainer = taskElement.querySelector('.task-actions');
+            
+            if (statusText && actionsContainer) {
+                switch (task.status) {
+                    case 'processing':
+                        statusText.textContent = `处理中 (${task.progress}%)`;
+                        actionsContainer.innerHTML = '<span class="text-gray-500 text-sm">处理中...</span>';
+                        break;
+                    case 'completed':
+                        statusText.textContent = '处理完成';
+                        actionsContainer.innerHTML = `
+                            <button class="task-download-btn px-3 py-1 bg-primary hover:bg-primary/80 text-white rounded text-sm transition-colors" 
+                                    onclick="downloadTask('${taskId}')">
+                                <i class="fa fa-download mr-1"></i> 下载
+                            </button>
+                            <button class="task-clear-btn ml-2 px-3 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors" 
+                                    onclick="deleteTask('${taskId}')">
+                                <i class="fa fa-trash mr-1"></i> 删除
+                            </button>
+                        `;
+                        break;
+                    case 'failed':
+                        statusText.textContent = `处理失败: ${task.error || '未知错误'}`;
+                        actionsContainer.innerHTML = `
+                            <button class="task-clear-btn px-3 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors" 
+                                    onclick="deleteTask('${taskId}')">
+                                <i class="fa fa-trash mr-1"></i> 删除
+                            </button>
+                        `;
+                        break;
+                }
+            }
+        }
+        
+        // 更新所有任务UI
+        function updateTasksUI() {
+            if (tasks.length === 0) {
+                noTasksMessage.classList.remove('hidden');
+                tasksContainer.innerHTML = '';
+                return;
+            }
+            
+            noTasksMessage.classList.add('hidden');
+            tasksContainer.innerHTML = '';
+            
+            tasks.forEach(task => {
+                const taskElement = document.createElement('div');
+                taskElement.id = task.id;
+                taskElement.className = `task-item ${isVehicleMode ? 'task-item-vehicle' : ''} bg-dark rounded-xl p-4 border ${isVehicleMode ? 'border-vehicle/30' : 'border-primary/30'}`;
+                
+                let statusText = '';
+                let actionsHtml = '';
+                
+                switch (task.status) {
+                    case 'processing':
+                        statusText = `处理中 (${task.progress}%)`;
+                        actionsHtml = '<span class="text-gray-500 text-sm">处理中...</span>';
+                        break;
+                    case 'completed':
+                        statusText = '处理完成';
+                        actionsHtml = `
+                            <button class="task-download-btn px-3 py-1 ${isVehicleMode ? 'bg-vehicle' : 'bg-primary'} hover:opacity-80 text-white rounded text-sm transition-colors" 
+                                    onclick="downloadTask('${task.id}')">
+                                <i class="fa fa-download mr-1"></i> 下载
+                            </button>
+                            <button class="task-clear-btn ml-2 px-3 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors" 
+                                    onclick="deleteTask('${task.id}')">
+                                <i class="fa fa-trash mr-1"></i> 删除
+                            </button>
+                        `;
+                        break;
+                    case 'failed':
+                        statusText = `处理失败: ${task.error || '未知错误'}`;
+                        actionsHtml = `
+                            <button class="task-clear-btn px-3 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-sm transition-colors" 
+                                    onclick="deleteTask('${task.id}')">
+                                <i class="fa fa-trash mr-1"></i> 删除
+                            </button>
+                        `;
+                        break;
+                }
+                
+                taskElement.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <h4 class="font-medium truncate">${task.name}</h4>
+                        <span class="text-sm ${task.status === 'completed' ? 'text-green-400' : task.status === 'failed' ? 'text-red-400' : 'text-yellow-400'} task-status">
+                            ${statusText}
+                        </span>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-2 mb-3">
+                        <div class="progress-bar h-2 rounded-full ${isVehicleMode ? 'bg-gradient-to-r from-vehicle to-vehicleSecondary' : 'bg-gradient-to-r from-primary to-secondary'}" 
+                             style="width: ${task.progress}%" 
+                             aria-valuenow="${task.progress}" 
+                             aria-valuemin="0" 
+                             aria-valuemax="100"></div>
+                    </div>
+                    <div class="flex justify-end task-actions">
+                        ${actionsHtml}
+                    </div>
+                `;
+                
+                tasksContainer.appendChild(taskElement);
+            });
+        }
+        
+        // 下载任务
+        function downloadTask(taskId) {
+            const task = tasks.find(t => t.id === taskId);
+            if (!task || task.status !== 'completed' || !task.zipBlob) return;
+
+            // 根据模式确定文件名 - 座驾模式直接用 baseName，礼物模式加 _Music
+            const fileName = isVehicleMode
+                ? `${task.baseName}.zip`
+                : `${task.baseName}_Music.zip`;
+
+            // 创建下载链接
+            const url = URL.createObjectURL(task.zipBlob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            document.body.appendChild(a);
+            a.click();
+
+            // 清理
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 100);
+        }
+        
+        // 删除任务
+        function deleteTask(taskId) {
+            tasks = tasks.filter(t => t.id !== taskId);
+            updateTasksUI();
+            updateBatchButtonsState();
+        }
+        
+        // 下载所有已完成的任务
+        function downloadAllCompletedTasks() {
+            const completedTasks = tasks.filter(t => t.status === 'completed' && t.zipBlob);
+            
+            if (completedTasks.length === 0) {
+                alert('没有已完成的任务可下载');
+                return;
+            }
+            
+            // 如果只有一个已完成任务，直接下载
+            if (completedTasks.length === 1) {
+                downloadTask(completedTasks[0].id);
+                return;
+            }
+            
+            // 多个任务打包成一个ZIP
+            const zip = new JSZip();
+            
+            completedTasks.forEach(task => {
+                // 根据模式确定文件名
+                const fileName = isVehicleMode
+                    ? `${task.baseName}.zip`
+                    : `${task.baseName}_Music.zip`;
+                zip.file(fileName, task.zipBlob);
+            });
+            
+            // 生成并下载ZIP
+            zip.generateAsync({ type: 'blob' })
+                .then(content => {
+                    const url = URL.createObjectURL(content);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `批量${isVehicleMode ? '座驾' : '礼物'}打包_${new Date().getTime()}.zip`;
+                    document.body.appendChild(a);
+                    a.click();
+    
+                    // 清理
+                    setTimeout(() => {
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }, 100);
+                })
+                .catch(error => {
+                    console.error('批量打包失败:', error);
+                    alert(`批量打包失败: ${error.message}`);
+                });
+        }
+        
+        // 删除所有任务
+        function deleteAllTasks() {
+            if (tasks.length === 0) return;
+            
+            if (confirm(`确定要删除所有${tasks.length}个任务吗？`)) {
+                tasks = [];
+                updateTasksUI();
+                updateBatchButtonsState();
+            }
+        }
+        
+        // 更新批量操作按钮状态
+        function updateBatchButtonsState() {
+            const hasTasks = tasks.length > 0;
+            const hasCompletedTasks = tasks.some(t => t.status === 'completed' && t.zipBlob);
+            
+            // 更新删除所有按钮
+            if (hasTasks) {
+                deleteAllBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                deleteAllBtn.disabled = false;
+            } else {
+                deleteAllBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                deleteAllBtn.disabled = true;
+            }
+            
+            // 更新下载所有按钮
+            if (hasCompletedTasks) {
+                downloadAllBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+                downloadAllBtn.disabled = false;
+            } else {
+                downloadAllBtn.classList.add('opacity-50', 'cursor-not-allowed');
+                downloadAllBtn.disabled = true;
+            }
+        }
+        
+        // 切换模式（礼物/座驾）
+        function toggleMode(isVehicle) {
+            isVehicleMode = isVehicle;
+            
+            // 更新UI元素
+            if (isVehicle) {
+                // 座驾模式
+                giftToggle.classList.remove('bg-gradient-to-r', 'from-primary', 'to-secondary', 'text-white');
+                giftToggle.classList.add('text-gray-300');
+                vehicleToggle.classList.remove('text-gray-300');
+                vehicleToggle.classList.add('bg-gradient-to-r', 'from-vehicle', 'to-vehicleSecondary', 'text-white');
+                
+                // 更新颜色相关元素
+                document.getElementById('toolDecorBar').classList.remove('from-primary', 'to-secondary');
+                document.getElementById('toolDecorBar').classList.add('from-vehicle', 'to-vehicleSecondary');
+                dropArea.classList.remove('border-gradient');
+                dropArea.classList.add('border-gradient-vehicle');
+                document.getElementById('dropIcon').classList.remove('text-primary');
+                document.getElementById('dropIcon').classList.add('text-vehicle');
+                document.getElementById('headerIcon').classList.remove('text-primary');
+                document.getElementById('headerIcon').classList.add('text-vehicle');
+                document.getElementById('heroGradient').classList.remove('text-gradient');
+                document.getElementById('heroGradient').classList.add('text-gradient-vehicle');
+                document.getElementById('heroTitle').textContent = '座驾';
+                document.getElementById('headerTitle').textContent = '座驾';
+                document.getElementById('toolTitle').textContent = '座驾打包';
+                document.getElementById('footerTitle').textContent = '座驾';
+                document.getElementById('footerIcon').classList.remove('text-primary');
+                document.getElementById('footerIcon').classList.add('text-vehicle');
+                downloadAllBtn.classList.remove('from-primary', 'to-secondary');
+                downloadAllBtn.classList.add('from-vehicle', 'to-vehicleSecondary', 'batch-download-btn-vehicle');
+                
+                // 更新功能区图标颜色
+                document.querySelectorAll('#features i').forEach(icon => {
+                    icon.classList.remove('text-primary');
+                    icon.classList.add('text-vehicle');
+                });
+                
+                // 更新指南步骤图标颜色
+                document.querySelectorAll('#guide .rounded-full').forEach(el => {
+                    el.classList.remove('bg-primary/20', 'text-primary');
+                    el.classList.add('bg-vehicle/20', 'text-vehicle');
+                });
+                
+                // 更新FAQ图标颜色
+                for (let i = 1; i <= 5; i++) {
+                    const icon = document.getElementById(`faqIcon${i}`);
+                    icon.classList.remove('text-primary');
+                    icon.classList.add('text-vehicle');
+                }
+                
+            } else {
+                // 礼物模式
+                vehicleToggle.classList.remove('bg-gradient-to-r', 'from-vehicle', 'to-vehicleSecondary', 'text-white');
+                vehicleToggle.classList.add('text-gray-300');
+                giftToggle.classList.remove('text-gray-300');
+                giftToggle.classList.add('bg-gradient-to-r', 'from-primary', 'to-secondary', 'text-white');
+                
+                // 更新颜色相关元素
+                document.getElementById('toolDecorBar').classList.remove('from-vehicle', 'to-vehicleSecondary');
+                document.getElementById('toolDecorBar').classList.add('from-primary', 'to-secondary');
+                dropArea.classList.remove('border-gradient-vehicle');
+                dropArea.classList.add('border-gradient');
+                document.getElementById('dropIcon').classList.remove('text-vehicle');
+                document.getElementById('dropIcon').classList.add('text-primary');
+                document.getElementById('headerIcon').classList.remove('text-vehicle');
+                document.getElementById('headerIcon').classList.add('text-primary');
+                document.getElementById('heroGradient').classList.remove('text-gradient-vehicle');
+                document.getElementById('heroGradient').classList.add('text-gradient');
+                document.getElementById('heroTitle').textContent = '礼物';
+                document.getElementById('headerTitle').textContent = '礼物';
+                document.getElementById('toolTitle').textContent = '礼物打包';
+                document.getElementById('footerTitle').textContent = '礼物';
+                document.getElementById('footerIcon').classList.remove('text-vehicle');
+                document.getElementById('footerIcon').classList.add('text-primary');
+                downloadAllBtn.classList.remove('from-vehicle', 'to-vehicleSecondary', 'batch-download-btn-vehicle');
+                downloadAllBtn.classList.add('from-primary', 'to-secondary');
+                
+                // 更新功能区图标颜色
+                document.querySelectorAll('#features i').forEach(icon => {
+                    icon.classList.remove('text-vehicle');
+                    icon.classList.add('text-primary');
+                });
+                
+                // 更新指南步骤图标颜色
+                document.querySelectorAll('#guide .rounded-full').forEach(el => {
+                    el.classList.remove('bg-vehicle/20', 'text-vehicle');
+                    el.classList.add('bg-primary/20', 'text-primary');
+                });
+                
+                // 更新FAQ图标颜色
+                for (let i = 1; i <= 5; i++) {
+                    const icon = document.getElementById(`faqIcon${i}`);
+                    icon.classList.remove('text-vehicle');
+                    icon.classList.add('text-primary');
+                }
+            }
+            
+            // 更新任务列表UI以反映新模式
+            updateTasksUI();
+        }
+        
+        // 暴露全局函数供HTML调用
+        window.downloadTask = downloadTask;
+        window.deleteTask = deleteTask;
+    </script>
+</body>
+</html>
